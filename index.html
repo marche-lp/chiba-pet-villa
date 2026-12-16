@@ -1,0 +1,47 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>確認用ページ</title>
+<style>*{box-sizing:border-box;margin:0}html,body{height:100%}body{background:#F1F1F1;color:#222;font-family:"Hiragino Sans","Noto Sans JP",sans-serif}
+#lock{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px}
+form{background:#fff;border-radius:24px;padding:34px 26px;width:100%;max-width:360px;text-align:center}
+h1{font-size:18px}p{font-size:13px;color:#5F5F5F;margin:8px 0 22px;line-height:1.7}
+input{width:100%;font-size:16px;padding:14px;border:1px solid #A8A8A8;border-radius:12px;text-align:center}
+button{width:100%;margin-top:12px;font-size:16px;font-weight:700;color:#fff;background:#68735F;border:0;border-radius:999px;padding:14px}
+button:disabled{opacity:.5}#msg{margin:14px 0 0;min-height:1.7em;color:#9C4F45}
+#v{display:none;position:fixed;inset:0;width:100%;height:100%;border:0;background:#F1F1F1}
+#back{display:none;position:fixed;left:10px;top:10px;z-index:2;width:auto;margin:0;font-size:12px;padding:8px 14px;background:#fff;color:#222;box-shadow:0 1px 6px rgba(0,0,0,.18)}</style></head><body>
+<div id="lock"><form id="f"><h1>確認用ページ</h1><p>お送りしたパスワードを入れてください</p>
+<input id="pw" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="パスワード">
+<button id="go">見る</button><p id="msg"></p></form></div>
+<iframe id="v"></iframe><button id="back">‹ 戻る</button>
+<script>
+const $=i=>document.getElementById(i);let D=null,U={},cur='';
+async function open_(pw){
+  const b=new Uint8Array(await (await fetch('data.bin',{cache:'no-cache'})).arrayBuffer());
+  const salt=b.slice(0,16),iv=b.slice(16,32),mac=b.slice(32,64),ct=b.slice(64);
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
+  const k=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},base,512));
+  const mk=await crypto.subtle.importKey('raw',k.slice(32),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+  const m=new Uint8Array(16+ct.length);m.set(iv);m.set(ct,16);
+  if(!await crypto.subtle.verify('HMAC',mk,mac,m))throw new Error('pw');
+  const ek=await crypto.subtle.importKey('raw',k.slice(0,32),'AES-CBC',false,['decrypt']);
+  D=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-CBC',iv},ek,ct)));
+  for(const [p,s] of Object.entries(D.imgs)){const r=atob(s),a=new Uint8Array(r.length);for(let i=0;i<r.length;i++)a[i]=r.charCodeAt(i);
+    U[p]=URL.createObjectURL(new Blob([a],{type:{png:'image/png',svg:'image/svg+xml',webp:'image/webp'}[p.split('.').pop()]||'image/jpeg'}))}
+  $('lock').style.display='none';$('v').style.display='block';route();
+}
+function route(){
+  if(!D)return;const n={'#pc':'pc','#sp':'sp'}[location.hash]||'hub';if(n===cur)return;cur=n;
+  let h=D.pages[n].replace(/img\/[A-Za-z0-9_.\/-]+\.(?:jpg|jpeg|png|webp|svg)/g,p=>U[p]||p);
+  $('v').srcdoc=h;$('back').style.display=n==='hub'?'none':'block';
+}
+$('v').addEventListener('load',()=>{const d=$('v').contentDocument;if(!d)return;
+  d.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(!a)return;
+    const t=a.getAttribute('href');
+    if(t==='pc.html'||t==='sp.html'){e.preventDefault();location.hash=t.slice(0,2)}
+    else if(/^https?:/.test(t)){e.preventDefault();window.open(t,'_blank','noopener')}
+    else if(t[0]==='#'){e.preventDefault();const x=t.length>1&&d.getElementById(t.slice(1));if(x)x.scrollIntoView({behavior:'smooth'})}
+  })});
+addEventListener('hashchange',route);
+$('back').onclick=()=>{location.hash=''};
+$('f').onsubmit=async e=>{e.preventDefault();$('go').disabled=true;$('msg').textContent='開いています…';
+  try{await open_($('pw').value.trim())}catch(x){$('msg').textContent=x.message==='pw'?'パスワードが違うようです':'読み込めませんでした。もう一度お試しください';$('go').disabled=false}};
+</script></body></html>
